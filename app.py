@@ -78,6 +78,22 @@ def read_json_body():
     return body, None
 
 
+# Contract section 2: all API responses are JSON
+@app.errorhandler(404)
+def unknown_url(error):
+    if request.path.startswith("/api/"):
+        return error_response("NOT_FOUND", "This API endpoint does not exist.", 404)
+    return error
+
+
+@app.errorhandler(405)
+def wrong_method(error):
+    if request.path.startswith("/api/"):
+        return error_response("INVALID_REQUEST",
+                              f"Method {request.method} is not allowed on this endpoint.", 405)
+    return error
+
+
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------

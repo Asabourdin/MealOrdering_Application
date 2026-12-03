@@ -43,9 +43,9 @@ This report records what we checked between the supplied pages and our backend, 
 |---|---|
 | Endpoints | Outside IF-01 to IF-07 |
 | Expected | Section 2 says all API responses are JSON. |
-| Observed | `GET /api/nothing` gives Flask's HTML 404, and `DELETE /api/users` gives an HTML 405. |
+| Observed | `GET /api/nothing` gave Flask's HTML 404, and `DELETE /api/users` gave an HTML 405. The client page reads every API response as JSON, so it would show "The backend returned a non-JSON response". |
 | Reproduce | Request any URL under `/api/` that is not in the register, or a listed URL with another method. |
-| Resolution | Open. The pages never send these requests, and the contract has no error code for a wrong method. To decide with the team whether to add JSON handlers for 404 and 405 under `/api/`. |
+| Resolution | Fixed. Two error handlers in `app.py` answer in the contract's error shape under `/api/` only: an unknown URL gives `404 NOT_FOUND`, and a wrong method gives `405` with the code `INVALID_REQUEST`. The pages outside `/api/` keep Flask's default behaviour. The contract table has no line for status 405, so we reused an existing code instead of creating a new one. The pages never send these requests. |
 
 ## 2. Temporary compatibility adjustment
 
@@ -63,9 +63,9 @@ This report records what we checked between the supplied pages and our backend, 
 | # | Check (contract, section 7) | Status |
 |---|---|---|
 | 1 | Identities, restaurants and a menu load, prices and availability show correctly | Checked with Flask's test client. Browser check still to do. |
-| 2 | Cart lines change without HTTP calls, switching identity or restaurant clears the cart | Browser only, not checked yet. |
+| 2 | Cart lines change without HTTP calls, switching identity or restaurant clears the cart | Checked in the supplied `client.js`: adding, changing and removing a line only change the `cart` map in the browser and never call `api()`. Changing user or restaurant calls `cart.clear()`. Browser check still to do. |
 | 3 | A submitted order is found in both histories | Waiting for IF-05 (`place_order`). Histories checked with orders inserted directly through `data_access`: the same order has the same values in both. |
 | 4 | A menu update survives rereading | Checked with Flask's test client: after `POST` on IF-04, IF-03 returns the new price and availability, and the name is kept. Browser check still to do. |
 | 5 | Totals use current backend prices, snapshots survive menu changes | Snapshot part checked: after a price change in the menu, a recorded order keeps its unit price and total. Pricing at submission waits for IF-05. |
 | 6 | Unknown references, unavailable dishes and malformed orders are rejected without partial writes | IF-04 and histories checked (400, 404, menu unchanged after a refusal). Orders wait for IF-05. |
-| 7 | The cart is kept after a rejected submission, empty histories and API errors stay usable in the browser | Waiting for IF-05. Empty histories return `[]`. |
+| 7 | The cart is kept after a rejected submission, empty histories and API errors stay usable in the browser | Partly checked. In `client.js`, the cart is cleared only after a successful submission, and an error shows `error.message` from our JSON. Empty histories return `[]`, which the page shows as "No recorded orders.". Rejected submission waits for IF-05. |
