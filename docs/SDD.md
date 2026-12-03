@@ -14,7 +14,7 @@ We keep the three layers given by the starter (CT-03): HTTP in `app.py`, busines
 
 ## 2. Starting point: the previous prototype
 
-The PoC source code is not available, so we separate what is written in the docs folder from what we only suppose
+The PoC source code is not available, so we separate what is written in the docs folder from what we only suppose.
 
 | Documented in the note | Reported symptom | Our hypothesis about the cause |
 |---|---|---|
@@ -29,7 +29,7 @@ What we keep: the pages, the HTTP contract, the idea of a shared store (now the 
 
 What we change: we split the backend by business responsibility and not by page. Each rule has one owner. An order is priced once, at submission, and stored as a snapshot. Both histories read that same snapshot.
 
-The cost of this change is that we have more modules and we must write the contracts between them (section 5). We think it is worth it, because loop 2 adds a promotion rule and we want it to touch one module only
+The cost of this change is that we have more modules and we must write the contracts between them (section 5). We think it is worth it, because loop 2 adds a promotion rule and we want it to touch one module only.
 
 ## 3. Architecture
 
@@ -45,7 +45,7 @@ The cost of this change is that we have more modules and we must write the contr
 
 Pricing is inside `orders.py`. This grouping comes from WS1.2, where we wrote and implemented `quote_items` as the first service of Orders. We thought about a separate `pricing.py` module, but only the order creation uses pricing, and the pricing rule is one function. Keeping it in Orders puts everything about building an order in one place. In loop 2, the promotion rule goes into `quote_items`, so the change still touches one function. If the promotion rules become large, we can move `quote_items` to its own module without changing its contract.
 
-The supplied `business.menu` operation moves into `catalog.py` with the same contract. The README allows this reorganisation as long as the external contract and the three layers stay the same
+The supplied `business.menu` operation moves into `catalog.py` with the same contract. The README allows this reorganisation as long as the external contract and the three layers stay the same. `business.py` only keeps a one-line import of `catalog.menu`, because the WS1.2 notebook still imports `business`.
 
 ### 3.2 Structure diagram
 
@@ -86,7 +86,7 @@ D4. Every amount calculation is in `quote_items`. In loop 2 the promotion rule w
 
 D5. All checks happen before the single write. `place_order` only calls `data_access.insert_order` once every rule has passed. A refusal therefore never leaves a partial order (SF-07.2).
 
-D6. Business rules are checked in the services, not in `app.py`. The services can be called directly from Python (as in WS1.2), so they must protect themselves. `app.py` only checks what belongs to HTTP: content type, valid JSON and that path or query parameters are integers.
+D6. Business rules are checked in the services, not in `app.py`. The services can be called directly from Python (as in WS1.2), so they must protect themselves. `app.py` only checks what belongs to HTTP: content type, valid JSON and that path or query parameters are written as plain digits. These HTTP checks and the translation of refusals into HTTP errors are written once, in shared helpers of `app.py` (`read_json_body`, `parse_id`, `refusal_response`, `internal_error`), and every route uses them.
 
 D7. Expected refusals are returned as results, following CT-05. A `KeyError` from `data_access` that the contract lists (unknown restaurant or dish) is turned into a `NOT_FOUND` refusal inside the service. Any other exception is a technical failure and becomes a 500 in `app.py`.
 
@@ -137,6 +137,7 @@ CA-02, update a dish:
 - `update` is the decoded JSON body. It must be a dict with `price_cents`, an `int` (not `bool`) that is 0 or more (SF-03.4), and `available`, a `bool` (SF-03.5). Both fields are required together (SF-03.3).
 - The service reads the menu, finds the dish, and builds the full record with the stored name, the new price and the new availability (SF-03.1, SF-03.2). It then calls DA-04.
 - Postcondition on success: only this dish changed, the menu order is kept (SF-03.6), and the next CA-01 call shows the new values (SF-03.7).
+- Other fields in `update` are ignored, so a request cannot change the dish name (SF-03.2).
 - Refusals: invalid identifiers or body give `INVALID_REQUEST` (SF-03.9). Unknown restaurant or dish gives `NOT_FOUND` (SF-03.10). In both cases the menu is unchanged.
 - No dish can be created or deleted (SF-03.8).
 
@@ -303,5 +304,3 @@ Points to handle in the new provider:
 - `insert_order` writes the order and its lines in one transaction, so a crash cannot leave a partial order.
 - Order IDs come from the database and keep increasing across restarts.
 - Reads still return new Python dicts, so the "detached" guarantee stays true.
-- `reset()` stays for tests only, on a separate test database.
-- `list_orders` must sort by insertion order (the ID), not by `created_at`, to keep DA-06's guarantee.

@@ -6,6 +6,7 @@ The helpers below turn these results into the HTTP responses of
 docs/interface_contract_en.md, section 5.
 """
 from flask import Flask, jsonify, request
+from werkzeug.exceptions import BadRequest
 import catalog
 import orders
 import reference
@@ -49,13 +50,14 @@ def internal_error(context: str):
 def parse_id(raw):
     """Convert a path or query parameter to int, or None if it is not an integer.
 
-    Only the conversion happens here. The business service still checks
-    that the value is strictly positive and that the record exists.
+    Only plain ASCII digits are accepted. Python's int() alone would also accept
+    " 1", "+1", "1_0" (read as 10) or non-Latin digits, which are not identifiers.
+    The business service still checks that the value is strictly positive and
+    that the record exists.
     """
-    try:
+    if isinstance(raw, str) and raw.isascii() and raw.isdigit():
         return int(raw)
-    except (TypeError, ValueError):
-        return None
+    return None
 
 
 def read_json_body():
@@ -67,9 +69,12 @@ def read_json_body():
     if not request.is_json:
         return None, error_response("UNSUPPORTED_MEDIA_TYPE",
                                     "The request body must be sent as application/json.", 415)
-    body = request.get_json(silent=True)
-    if body is None:
+    try:
+        body = request.get_json()
+    except BadRequest:
         return None, error_response("INVALID_REQUEST", "The request body is not valid JSON.", 400)
+    # A valid JSON value of the wrong shape (null, a list...) is passed on:
+    # the business service refuses it with a precise message.
     return body, None
 
 
