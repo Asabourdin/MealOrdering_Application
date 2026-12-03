@@ -7,6 +7,7 @@ docs/interface_contract_en.md, section 5.
 """
 from flask import Flask, jsonify, request
 import catalog
+import orders
 import reference
 
 app = Flask(__name__, static_folder="static")
@@ -158,18 +159,39 @@ def create_order():
     return jsonify(order_id=1), 201
 
 
-# IF-06 — GET /api/orders?user_id=... Not connected yet: always empty.
+# IF-06 — GET /api/orders?user_id=... Calls OR-02 (orders.orders_of_user).
 @app.get("/api/orders")
 def user_orders():
-    return jsonify([])
+    try:
+        # The user filter is required: missing or not an integer gives 400.
+        user_id = parse_id(request.args.get("user_id"))
+        if user_id is None:
+            return error_response("INVALID_REQUEST",
+                                  "user_id is required and must be a positive integer.", 400)
+        result = orders.orders_of_user(user_id)
+        if result["status"] == "refused":
+            return refusal_response(result)
+        return jsonify(result["data"])
+    except Exception:
+        return internal_error("Unexpected user history error")
 
 
-# IF-07 — GET /api/restaurants/{restaurant_id}/orders. Not connected yet: always empty.
-# Plain parameter instead of <int:...>, so an invalid ID will get a JSON 400
+# IF-07 — GET /api/restaurants/{restaurant_id}/orders. Calls OR-03 (orders.orders_of_restaurant).
+# Plain parameter instead of <int:...>, so an invalid ID gets a JSON 400
 # instead of Flask's HTML 404 page.
 @app.get("/api/restaurants/<restaurant_id>/orders")
 def restaurant_orders(restaurant_id):
-    return jsonify([])
+    try:
+        identifier = parse_id(restaurant_id)
+        if identifier is None:
+            return error_response("INVALID_REQUEST",
+                                  "restaurant_id must be a positive integer.", 400)
+        result = orders.orders_of_restaurant(identifier)
+        if result["status"] == "refused":
+            return refusal_response(result)
+        return jsonify(result["data"])
+    except Exception:
+        return internal_error("Unexpected restaurant history error")
 
 
 if __name__ == "__main__":
