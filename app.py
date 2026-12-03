@@ -1,6 +1,7 @@
 """Layered HTTP starter: one connected example, other responses still static."""
 from flask import Flask, jsonify, request
 import business
+import reference
 
 app = Flask(__name__, static_folder="static")
 
@@ -23,17 +24,27 @@ def restaurant_frontend():
 
 
 # IF-01 — GET /api/users; docs/interface_contract_en.md, section 3.
+# Calls RF-01 (reference.list_users); no business refusal is possible.
 @app.get("/api/users")
 def users():
-    return jsonify([{"id": 1, "name": "Alex"},
-                    {"id": 2, "name": "Sam"}, {"id": 3, "name": "Taylor"}])
+    try:
+        return jsonify(reference.list_users()["data"])
+    except Exception:
+        app.logger.exception("Unexpected user list error")
+        return jsonify(error={"code": "INTERNAL_ERROR",
+                              "message": "An internal error occurred."}), 500
 
 
 # IF-02 — GET /api/restaurants; contract section 3.
+# Calls RF-02 (reference.list_restaurants); no business refusal is possible.
 @app.get("/api/restaurants")
 def restaurants():
-    return jsonify([{"id": 1, "name": "Green Kitchen"},
-                    {"id": 2, "name": "Corner Cafe"}])
+    try:
+        return jsonify(reference.list_restaurants()["data"])
+    except Exception:
+        app.logger.exception("Unexpected restaurant list error")
+        return jsonify(error={"code": "INTERNAL_ERROR",
+                              "message": "An internal error occurred."}), 500
 
 
 # IF-03 — Connected example: HTTP -> business -> data access.
@@ -84,4 +95,4 @@ def restaurant_orders(restaurant_id):
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000)
+    app.run(host="127.0.0.1", port=5001)
