@@ -1,10 +1,80 @@
-"""Layered HTTP starter: one connected example, other responses still static."""
+"""HTTP layer: reads requests, calls one business service, builds the response.
+
+Business services return {"status": "ok", "data": ...} or
+{"status": "refused", "reason": ..., "message": ...} (CT-05).
+The helpers below turn these results into the HTTP responses of
+docs/interface_contract_en.md, section 5.
+"""
 from flask import Flask, jsonify, request
 import catalog
 import reference
 
 app = Flask(__name__, static_folder="static")
 
+
+# ---------------------------------------------------------------------------
+# Shared helpers (used by every API route, including IF-05)
+# ---------------------------------------------------------------------------
+
+# Business refusal reason -> HTTP status (interface contract, section 5).
+STATUS_BY_REASON = {
+    "INVALID_REQUEST": 400,
+    "NOT_FOUND": 404,
+    "DISH_UNAVAILABLE": 409,
+}
+
+
+def error_response(code: str, message: str, status: int):
+    """Build the error shape of the contract: {"error": {"code", "message"}}."""
+    return jsonify(error={"code": code, "message": message}), status
+
+
+def refusal_response(result: dict):
+    """Turn a business refusal into its HTTP error (400, 404 or 409).
+
+    An unknown reason raises KeyError: the route's except block then
+    returns a 500, because it means a bug, not an expected refusal.
+    """
+    return error_response(result["reason"], result["message"],
+                          STATUS_BY_REASON[result["reason"]])
+
+
+def internal_error(context: str):
+    """Log the unexpected exception and return 500 without internal details."""
+    app.logger.exception(context)
+    return error_response("INTERNAL_ERROR", "An internal error occurred.", 500)
+
+
+def parse_id(raw):
+    """Convert a path or query parameter to int, or None if it is not an integer.
+
+    Only the conversion happens here. The business service still checks
+    that the value is strictly positive and that the record exists.
+    """
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def read_json_body():
+    """Return (body, None) if the request has a JSON body, else (None, error response).
+
+    415 if the body is not sent as application/json, 400 if the JSON is invalid.
+    The content of the body is checked by the business service, not here.
+    """
+    if not request.is_json:
+        return None, error_response("UNSUPPORTED_MEDIA_TYPE",
+                                    "The request body must be sent as application/json.", 415)
+    body = request.get_json(silent=True)
+    if body is None:
+        return None, error_response("INVALID_REQUEST", "The request body is not valid JSON.", 400)
+    return body, None
+
+
+# ---------------------------------------------------------------------------
+# Pages
+# ---------------------------------------------------------------------------
 
 @app.before_request
 def log_api_call():
@@ -23,73 +93,81 @@ def restaurant_frontend():
     return app.send_static_file("restaurant.html")
 
 
-# IF-01 — GET /api/users; docs/interface_contract_en.md, section 3.
-# Calls RF-01 (reference.list_users); no business refusal is possible.
+# ---------------------------------------------------------------------------
+# API routes
+# ---------------------------------------------------------------------------
+
+# IF-01 — GET /api/users. Calls RF-01 (reference.list_users).
 @app.get("/api/users")
 def users():
     try:
         return jsonify(reference.list_users()["data"])
     except Exception:
-        app.logger.exception("Unexpected user list error")
-        return jsonify(error={"code": "INTERNAL_ERROR",
-                              "message": "An internal error occurred."}), 500
+        return internal_error("Unexpected user list error")
 
 
-# IF-02 — GET /api/restaurants; contract section 3.
-# Calls RF-02 (reference.list_restaurants); no business refusal is possible.
+# IF-02 — GET /api/restaurants. Calls RF-02 (reference.list_restaurants).
 @app.get("/api/restaurants")
 def restaurants():
     try:
         return jsonify(reference.list_restaurants()["data"])
     except Exception:
-        app.logger.exception("Unexpected restaurant list error")
-        return jsonify(error={"code": "INTERNAL_ERROR",
-                              "message": "An internal error occurred."}), 500
+        return internal_error("Unexpected restaurant list error")
 
 
-# IF-03 — GET /api/restaurants/{restaurant_id}/menu.
-# Calls CA-01 (catalog.menu), which uses data_access.read_menu.
+# IF-03 — GET /api/restaurants/{restaurant_id}/menu. Calls CA-01 (catalog.menu).
 @app.get("/api/restaurants/<restaurant_id>/menu")
 def menu(restaurant_id):
     try:
-        identifier = int(restaurant_id)
-    except ValueError:
-        return jsonify(error={"code": "INVALID_REQUEST",
-                              "message": "restaurant_id must be a positive integer."}), 400
-    try:
+        identifier = parse_id(restaurant_id)
+        if identifier is None:
+            return error_response("INVALID_REQUEST",
+                                  "restaurant_id must be a positive integer.", 400)
         result = catalog.menu(identifier)
         if result["status"] == "refused":
-            status = {"INVALID_REQUEST": 400, "NOT_FOUND": 404}[result["reason"]]
-            return jsonify(error={"code": result["reason"],
-                                  "message": result["message"]}), status
+            return refusal_response(result)
         return jsonify(result["data"])
     except Exception:
-        app.logger.exception("Unexpected menu consultation error")
-        return jsonify(error={"code": "INTERNAL_ERROR",
-                              "message": "An internal error occurred."}), 500
+        return internal_error("Unexpected menu consultation error")
 
 
 # IF-04 — POST /api/restaurants/{restaurant_id}/menu/{dish_id}.
-# Contract sections 3–4: acknowledgment only; no update in this starter.
-@app.post("/api/restaurants/<int:restaurant_id>/menu/<int:dish_id>")
+# Calls CA-02 (catalog.update_dish). Body: {"price_cents": int, "available": bool}.
+@app.post("/api/restaurants/<restaurant_id>/menu/<dish_id>")
 def update_menu(restaurant_id, dish_id):
-    return jsonify(ok=True)
+    try:
+        body, error = read_json_body()
+        if error:
+            return error
+        rid, did = parse_id(restaurant_id), parse_id(dish_id)
+        if rid is None or did is None:
+            return error_response("INVALID_REQUEST",
+                                  "Identifiers must be positive integers.", 400)
+        result = catalog.update_dish(rid, did, body)
+        if result["status"] == "refused":
+            return refusal_response(result)
+        return jsonify(ok=True)
+    except Exception:
+        return internal_error("Unexpected menu update error")
 
 
-# IF-05 — POST /api/orders; contract sections 3–4 and starter section 6.
+# IF-05 — POST /api/orders. Partner B: connect orders.place_order here,
+# using read_json_body, refusal_response and internal_error. Success is 201.
 @app.post("/api/orders")
 def create_order():
     return jsonify(order_id=1), 201
 
 
-# IF-06 — GET /api/orders?user_id=...; contract section 3. Always empty.
+# IF-06 — GET /api/orders?user_id=... Not connected yet: always empty.
 @app.get("/api/orders")
 def user_orders():
     return jsonify([])
 
 
-# IF-07 — GET /api/restaurants/{restaurant_id}/orders; contract section 3.
-@app.get("/api/restaurants/<int:restaurant_id>/orders")
+# IF-07 — GET /api/restaurants/{restaurant_id}/orders. Not connected yet: always empty.
+# Plain parameter instead of <int:...>, so an invalid ID will get a JSON 400
+# instead of Flask's HTML 404 page.
+@app.get("/api/restaurants/<restaurant_id>/orders")
 def restaurant_orders(restaurant_id):
     return jsonify([])
 
