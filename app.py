@@ -1,6 +1,6 @@
 """Layered HTTP starter: one connected example, other responses still static."""
 from flask import Flask, jsonify, request
-import business
+import catalog
 import reference
 
 app = Flask(__name__, static_folder="static")
@@ -47,8 +47,8 @@ def restaurants():
                               "message": "An internal error occurred."}), 500
 
 
-# IF-03 — Connected example: HTTP -> business -> data access.
-# Other API routes below still need their business calls and error handling.
+# IF-03 — GET /api/restaurants/{restaurant_id}/menu.
+# Calls CA-01 (catalog.menu), which uses data_access.read_menu.
 @app.get("/api/restaurants/<restaurant_id>/menu")
 def menu(restaurant_id):
     try:
@@ -57,7 +57,7 @@ def menu(restaurant_id):
         return jsonify(error={"code": "INVALID_REQUEST",
                               "message": "restaurant_id must be a positive integer."}), 400
     try:
-        result = business.menu(identifier)
+        result = catalog.menu(identifier)
         if result["status"] == "refused":
             status = {"INVALID_REQUEST": 400, "NOT_FOUND": 404}[result["reason"]]
             return jsonify(error={"code": result["reason"],
