@@ -153,8 +153,8 @@ def menu(restaurant_id):
         return internal_error("Unexpected menu consultation error")
 
 
-# IF-04 — POST /api/restaurants/{restaurant_id}/menu/{dish_id}.
-# Calls CA-02 (catalog.update_dish). Body: {"price_cents": int, "available": bool}.
+# IF-04 — POST /api/restaurants/{restaurant_id}/menu/{dish_id}
+# Calls CA-02 (catalog.update_dish). Body: {"price_cents": int, "available": bool}
 @app.post("/api/restaurants/<restaurant_id>/menu/<dish_id>")
 def update_menu(restaurant_id, dish_id):
     try:
@@ -173,11 +173,21 @@ def update_menu(restaurant_id, dish_id):
         return internal_error("Unexpected menu update error")
 
 
-# IF-05 — POST /api/orders. Partner B: connect orders.place_order here,
-# using read_json_body, refusal_response and internal_error. Success is 201.
+# IF-05 — POST /api/orders. Calls OR-01 (orders.place_order)
+# Body: {"user_id": int, "restaurant_id": int, "items": [{"dish_id": int, "quantity": int}]}
+# Success is 201 with the ID of the order that was really recorded
 @app.post("/api/orders")
 def create_order():
-    return jsonify(order_id=1), 201
+    try:
+        body, error = read_json_body()
+        if error:
+            return error
+        result = orders.place_order(body)
+        if result["status"] == "refused":
+            return refusal_response(result)
+        return jsonify(order_id=result["data"]["order_id"]), 201
+    except Exception:
+        return internal_error("Unexpected order submission error")
 
 
 # IF-06 — GET /api/orders?user_id=... Calls OR-02 (orders.orders_of_user).
