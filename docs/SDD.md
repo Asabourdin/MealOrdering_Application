@@ -2,7 +2,6 @@
 
 Project: meal ordering backend reconstruction, loop 1
 Baseline documents: requirements and functional specification of 20 November 2026, HTTP interface contract v1.3, data access contract v1.0
-Status: working draft
 
 ## 1. Purpose and scope
 
@@ -14,7 +13,6 @@ We keep the three layers given by the starter (CT-03): HTTP in `app.py`, busines
 
 ## 2. Starting point: the previous prototype
 
-The PoC source code is not available, so we separate what is written in the docs folder from what we only suppose.
 
 | Documented in the note | Reported symptom | Our hypothesis about the cause |
 |---|---|---|
@@ -294,7 +292,7 @@ Each service would return `INVALID_TRANSITION` when the order is not in the righ
 
 ## 9. Future design: persistent storage
 
-This section is a design study only (SF-10.4).
+This section is a design study only (SF-10.4)
 
 We would replace `data_access.py` with a version that writes to a database (SQLite is enough at this scale) and keeps the same contract DA-01 to DA-07. Because the business services only depend on this contract, none of them would change.
 

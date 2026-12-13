@@ -2,4 +2,4 @@
 
 The menu operation now lives in catalog.py (SDD section 5.2, CA-01).
 """
-from catalog import menu  # noqa: F401
+from catalog import menu 
